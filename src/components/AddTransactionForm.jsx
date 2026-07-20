@@ -1,0 +1,202 @@
+import { useEffect, useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
+import { ArrowDownLeft, ArrowUpRight, AlertTriangle, ShieldCheck } from 'lucide-react'
+import { selectAppState } from '../redux/selectors.js'
+import { budgetSnapshot } from '../lib/insights.js'
+import { Field, GlassInput, GlassSelect, GlassButton } from './ui/Glass.jsx'
+import { useDispatch, useSelector, shallowEqual } from 'react-redux'
+import {
+  fetchTransactionsStart,
+  fetchTransactionsFailure,
+  addTransaction,
+} from '../redux/slices/transactionsSlice.js'
+import { API_BASE, errMessage } from '../lib/api.js'
+import axios from 'axios'
+
+export default function AddTransactionForm({ onDone, compact }) {
+  const state = useSelector(selectAppState, shallowEqual)
+
+  const [input, setInput] = useState({
+    type: '',
+    amount: '',
+    categoryName: '',
+    description: '',
+    method: '',
+    contactName: '',
+    date: '',
+    notes: '',
+  })
+  const dispatch = useDispatch()
+  const { loading, error } = useSelector((state) => state.transactions)
+
+  const budget = useMemo(() => budgetSnapshot(state), [state])
+  const categories = useMemo(
+    () => state.categories.filter((category) => category.kind === input.type),
+    [state.categories, input.type],
+  )
+  const paymentOptions = useMemo(
+    () => [
+      { value: 'Cash', label: 'Cash' },
+      ...(state.bankAccounts || []).map((bankAccount) => ({ value: bankAccount.bankName, label: bankAccount.bankName })),
+    ],
+    [state.bankAccounts],
+  )
+
+  useEffect(() => {
+    if (input.categoryName && !categories.some((category) => category.name === input.categoryName)) {
+      setInput((prev) => ({ ...prev, categoryName: '' }))
+    }
+  }, [categories, input.categoryName])
+
+  const handleChange = (event) => {
+    const { name, value, type, checked } = event.target
+    setInput({ ...input, [name]: type === 'checkbox' ? checked : value })
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    if (loading) return
+
+    if (!input.type || !input.amount || !input.categoryName || !input.description || !input.method || !input.date) {
+      dispatch(fetchTransactionsFailure('Please fill in type, amount, category, description, payment and date.'))
+      return
+    }
+
+    dispatch(fetchTransactionsStart())
+
+    try {
+      const response = await axios.post(
+        `${API_BASE}/transactions`,
+        { ...input, amount: Number(input.amount) },
+        { withCredentials: true },
+      )
+
+      const saved = response.data.transaction
+      dispatch(addTransaction({ ...saved, category: saved.categoryName, amount: Number(saved.amount) }))
+      onDone?.()
+    } catch (error) {
+      dispatch(fetchTransactionsFailure(errMessage(error, 'Could not save the transaction.')))
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="glass grid grid-cols-2 gap-1 rounded-2xl p-1">
+        {[
+          { value: 'expense', label: 'Expense', icon: ArrowUpRight },
+          { value: 'income', label: 'Income', icon: ArrowDownLeft },
+        ].map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => setInput({ ...input, type: option.value })}
+            className="relative rounded-xl px-3 py-2 text-sm font-semibold"
+          >
+            {input.type === option.value && (
+              <motion.span
+                layoutId={compact ? 'tt-c' : 'tt'}
+                className="absolute inset-0 rounded-xl bg-[var(--accent)]"
+                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              />
+            )}
+            <span className={`relative z-10 flex items-center justify-center gap-1.5 ${input.type === option.value ? 'text-white' : 'text-muted'}`}>
+              <option.icon size={15} /> {option.label}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {input.type === 'expense' && budget.limit > 0 && (
+        <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 py-2.5 text-xs font-semibold text-[var(--text)]">
+          {budget.level.key === 'ok' ? <ShieldCheck size={15} /> : <AlertTriangle size={15} />}
+          <span>{budget.message}</span>
+        </div>
+      )}
+
+      <Field label="Amount">
+        <div className="relative">
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-muted">₹</span>
+          <GlassInput
+            type="number"
+            inputMode="decimal"
+            name="amount"
+            value={input.amount}
+            onChange={handleChange}
+            placeholder="0"
+            className="pl-9 text-lg font-bold"
+            autoFocus
+          />
+        </div>
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Category">
+          <GlassSelect name="categoryName" value={input.categoryName} onChange={handleChange}>
+            <option value="">{input.type ? 'Select a category…' : 'Pick a type first'}</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.name}>
+                {category.name}
+              </option>
+            ))}
+          </GlassSelect>
+        </Field>
+        <Field label="Payment">
+          <GlassSelect name="method" value={input.method} onChange={handleChange}>
+            <option value="">Select a payment method…</option>
+            {paymentOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </GlassSelect>
+        </Field>
+      </div>
+
+      <Field label="Description">
+        <GlassInput
+          name="description"
+          value={input.description}
+          onChange={handleChange}
+          placeholder="e.g. Lunch with team"
+        />
+      </Field>
+
+      <Field label="Contact (optional)">
+        <GlassSelect name="contactName" value={input.contactName} onChange={handleChange}>
+          {state.contacts.length > 0 ? (
+            <>
+              <option value="">— None —</option>
+              {state.contacts.map((contact) => (
+                <option key={contact.id} value={contact.name}>{contact.name}</option>
+              ))}
+            </>
+          ) : (
+            <option value="">No contacts added yet</option>
+          )}
+        </GlassSelect>
+      </Field>
+
+      {!compact && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date">
+            <GlassInput type="date" name="date" value={input.date} onChange={handleChange} />
+          </Field>
+          <Field label="Notes">
+            <GlassInput name="notes" value={input.notes} onChange={handleChange} placeholder="Optional" />
+          </Field>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2.5 text-xs font-semibold text-rose-400">
+          <AlertTriangle size={15} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <GlassButton type="submit" variant="primary" className="w-full disabled:opacity-60" size="lg" disabled={loading}>
+        {loading ? 'Saving…' : input.type ? `Add ${input.type === 'income' ? 'Income' : 'Expense'}` : 'Add Transaction'}
+      </GlassButton>
+    </form>
+  )
+}

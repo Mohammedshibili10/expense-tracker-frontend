@@ -1,0 +1,18 @@
+export const selectAppState = (s) => ({
+  user: s.auth.user,
+  theme: s.theme.theme,
+  sidebarCollapsed: s.ui.sidebarCollapsed,
+  reminderEnabled: s.ui.reminderEnabled,
+  accounts: s.accounts.accounts,
+  categories: s.categories.categories,
+  transactions: s.transactions.transactions,
+  contacts: s.contacts.contacts,
+  debts: s.debts.debts,
+  goals: s.goals.goals,
+  budgets: s.budgets.budgets,
+  investments: s.investments.investments,
+  bankAccounts: s.bankAccounts.bankAccounts,
+  defaultPaymentMethod: s.bankAccounts.defaultPaymentMethod,
+  defaultBankAccountId: s.bankAccounts.defaultBankAccountId,
+  notifications: s.notifications.notifications,
+});
