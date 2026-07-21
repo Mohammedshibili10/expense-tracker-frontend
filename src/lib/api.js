@@ -27,11 +27,28 @@ export async function apiPost(path, body) {
   return data
 }
 
+export async function apiGet(path) {
+  let res
+  try {
+    res = await fetch(`${API_BASE}${path}`, { credentials: 'include' })
+  } catch {
+    throw new Error('Cannot reach the server. Please try again.')
+  }
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(data.message || 'Something went wrong. Please try again.')
+  }
+  return data
+}
+
 export const authApi = {
-  sendOtp: (phone) => apiPost('/auth/send-otp', { phone }),
-  verifyOtp: (phone, otp) => apiPost('/auth/verify-otp', { phone, otp }),
+  sendOtp: (phone) => apiPost('/otp/send', { phone, purpose: 'register' }),
+  verifyOtp: (phone, otp) => apiPost('/otp/verify', { phone, otp }),
+  resendOtp: (phone, purpose) => apiPost('/otp/resend', { phone, purpose }),
+  otpStatus: (phone) => apiGet(`/otp/status/${encodeURIComponent(phone)}`),
   register: (payload) => apiPost('/auth/register', payload),
-  sendResetOtp: (phone) => apiPost('/auth/forgot-mpin/send-otp', { phone }),
+  sendResetOtp: (phone) => apiPost('/otp/send', { phone, purpose: 'reset' }),
   resetMpin: (phone, pin) => apiPost('/auth/reset-mpin', { phone, pin }),
   login: (phone, pin) => apiPost('/auth/login', { phone, pin }),
   logout: () => apiPost('/auth/logout', {}),

@@ -1,9 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { NOTIFICATIONS } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  notifications: NOTIFICATIONS,
+  notifications: [],
   loading: false,
   error: null,
 };
@@ -26,6 +25,7 @@ const notificationsSlice = createSlice({
     },
     addNotification: {
       reducer: (state, action) => {
+        state.loading = false;
         state.notifications.unshift(action.payload);
       },
       prepare: (notification) => ({
@@ -33,16 +33,19 @@ const notificationsSlice = createSlice({
       }),
     },
     markRead: (state, action) => {
+      state.loading = false;
       const id = action.payload?.id ?? action.payload;
       const n = state.notifications.find((x) => x.id === id);
       if (n) n.read = true;
     },
     markAllRead: (state) => {
+      state.loading = false;
       state.notifications.forEach((n) => {
         n.read = true;
       });
     },
     deleteNotification: (state, action) => {
+      state.loading = false;
       const id = action.payload?.id ?? action.payload;
       state.notifications = state.notifications.filter((n) => n.id !== id);
     },

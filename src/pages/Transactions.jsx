@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Search, Inbox, SlidersHorizontal, X, Plus,
   ChevronLeft, ChevronRight, CalendarDays,
 } from 'lucide-react'
-import { useSelector, shallowEqual } from 'react-redux'
+import { useSearchParams } from 'react-router-dom'
+import { useSelector, shallowEqual, useDispatch } from 'react-redux'
 import { selectAppState } from '../redux/selectors.js'
 import { currency } from '../lib/format.js'
 import PageHeader from '../components/PageHeader.jsx'
@@ -12,27 +13,45 @@ import { GlassSelect } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
 import AddTransactionForm from '../components/AddTransactionForm.jsx'
+import { fetchTransactionsFailure, fetchTransactionsStart, fetchTransactionsSuccess } from '../redux/slices/transactionsSlice.js'
+import { API_BASE, errMessage } from '../lib/api.js'
+import axios from 'axios'
+import { fetchCategoriesSuccess } from '../redux/slices/categoriesSlice.js'
 
 const dayKey = (d) => {
   const x = new Date(d)
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
 }
 const todayKey = () => dayKey(new Date())
+
+const toUi = (transaction) => ({
+  ...transaction,
+  category: transaction.categoryName,
+  amount: Number(transaction.amount),
+})
+
+const categoryToUi = (category) => ({
+  id: category.id,
+  name: category.name,
+  icon: category.icon,
+  kind: category.kind,
+  essential: category.isEssential,
+})
 const labelFor = (key) => {
   if (key === todayKey()) return 'Today'
   const [y, m, d] = key.split('-').map(Number)
   return new Date(y, m - 1, d).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
 }
-
 export default function Transactions() {
   const state = useSelector(selectAppState, shallowEqual)
-  const [query, setQuery] = useState('')
+  const [searchParams] = useSearchParams()
+  const [query, setQuery] = useState(searchParams.get('q') || '')
   const [typeFilter, setTypeFilter] = useState('all')
   const [catFilter, setCatFilter] = useState('all')
   const [selectedDate, setSelectedDate] = useState(todayKey())
   const [showFilters, setShowFilters] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-
+  const dispatch = useDispatch()
   const categories = state.categories
   const activeFilters = (typeFilter !== 'all' ? 1 : 0) + (catFilter !== 'all' ? 1 : 0)
   const clearFilters = () => { setTypeFilter('all'); setCatFilter('all') }
@@ -42,11 +61,13 @@ export default function Transactions() {
     setSelectedDate(dayKey(new Date(y, m - 1, d + delta)))
   }
 
+  const searching = query.trim().length > 0
+
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
     return state.transactions
       .filter((t) => {
-        if (dayKey(t.date) !== selectedDate) return false
+        if (!q && dayKey(t.date) !== selectedDate) return false
         if (typeFilter !== 'all' && t.type !== typeFilter) return false
         if (catFilter !== 'all' && t.category !== catFilter) return false
         if (q && !(`${t.description} ${t.category} ${t.method}`.toLowerCase().includes(q))) return false
@@ -66,9 +87,35 @@ export default function Transactions() {
 
   const isToday = selectedDate === todayKey()
 
+  const authConfig = { withCredentials: true }
+
+  useEffect(() => {
+    const loadTransactions = async () => {
+      dispatch(fetchTransactionsStart())
+
+      try {
+        const [transactionsResponse, categoriesResponse] = await Promise.all([
+          axios.get(`${API_BASE}/transactions`, authConfig),
+          axios.get(`${API_BASE}/categories`, authConfig),
+        ])
+
+        dispatch(fetchTransactionsSuccess(transactionsResponse.data.transactions.map(toUi)))
+        dispatch(fetchCategoriesSuccess(categoriesResponse.data.categories.map(categoryToUi)))
+      } catch (error) {
+        dispatch(fetchTransactionsFailure(errMessage(error, 'Could not load your transactions.')))
+      }
+    }
+    loadTransactions()
+  }, [dispatch])
+
   return (
     <div className="space-y-5">
-      <PageHeader title="Transactions" subtitle={`${labelFor(selectedDate)} · ${list.length} shown`}>
+      <PageHeader
+        title="Transactions"
+        subtitle={searching
+          ? `Search “${query.trim()}” · ${list.length} match${list.length === 1 ? '' : 'es'} across all dates`
+          : `${labelFor(selectedDate)} · ${list.length} shown`}
+      >
         <button
           onClick={() => setAddOpen(true)}
           className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"

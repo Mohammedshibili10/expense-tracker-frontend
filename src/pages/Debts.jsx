@@ -22,6 +22,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import { Field, GlassInput, GlassSelect, GlassButton } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
 import { Reveal } from '../components/ui/interactions.jsx'
+import { fetchContactsSuccess } from '../redux/slices/contactsSlice.js'
 
 const PALETTE = ['#e8730c', '#0ea5a4', '#6366f1', '#e11d48', '#16a34a', '#d946ef', '#f59e0b', '#0284c7']
 const spring = { type: 'spring', stiffness: 480, damping: 40 }
@@ -63,8 +64,13 @@ export default function Debts() {
       dispatch(fetchDebtsStart())
 
       try {
-        const response = await axios.get(`${API_BASE}/debts`, authConfig)
-        dispatch(fetchDebtsSuccess(response.data.debts.map(toUi)))
+        const [debtsResponse, contactsResponse] = await Promise.all([
+          axios.get(`${API_BASE}/debts`, authConfig),
+          axios.get(`${API_BASE}/contacts`, authConfig),
+        ])
+
+        dispatch(fetchDebtsSuccess(debtsResponse.data.debts.map(toUi)))
+        dispatch(fetchContactsSuccess(contactsResponse.data.contacts))
       } catch (error) {
         dispatch(fetchDebtsFailure(errMessage(error, 'Could not load your debts.')))
       }

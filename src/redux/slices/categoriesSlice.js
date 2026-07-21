@@ -1,9 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  categories: [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES],
+  categories: [],
   loading: false,
   error: null,
 };
@@ -26,15 +25,18 @@ const categoriesSlice = createSlice({
     },
     addCategory: {
       reducer: (state, action) => {
+        state.loading = false;
         state.categories.push(action.payload);
       },
       prepare: (category) => ({ payload: { id: uid(), ...category } }),
     },
     updateCategory: (state, action) => {
+      state.loading = false;
       const i = state.categories.findIndex((c) => c.id === action.payload.id);
       if (i !== -1) state.categories[i] = { ...state.categories[i], ...action.payload };
     },
     deleteCategory: (state, action) => {
+      state.loading = false;
       const id = action.payload?.id ?? action.payload;
       state.categories = state.categories.filter((c) => c.id !== id);
     },

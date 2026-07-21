@@ -4,12 +4,16 @@ import { ArrowDownLeft, ArrowUpRight, AlertTriangle, ShieldCheck } from 'lucide-
 import { selectAppState } from '../redux/selectors.js'
 import { budgetSnapshot } from '../lib/insights.js'
 import { Field, GlassInput, GlassSelect, GlassButton } from './ui/Glass.jsx'
+import SearchableSelect from './ui/SearchableSelect.jsx'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import {
   fetchTransactionsStart,
   fetchTransactionsFailure,
   addTransaction,
 } from '../redux/slices/transactionsSlice.js'
+import { fetchCategoriesSuccess } from '../redux/slices/categoriesSlice.js'
+import { fetchBankAccountsSuccess } from '../redux/slices/bankAccountsSlice.js'
+import { fetchContactsSuccess } from '../redux/slices/contactsSlice.js'
 import { API_BASE, errMessage } from '../lib/api.js'
 import axios from 'axios'
 
@@ -34,6 +38,14 @@ export default function AddTransactionForm({ onDone, compact }) {
     () => state.categories.filter((category) => category.kind === input.type),
     [state.categories, input.type],
   )
+  const categoryOptions = useMemo(
+    () => categories.map((category) => ({
+      value: category.name,
+      label: category.name,
+      icon: category.icon,
+    })),
+    [categories],
+  )
   const paymentOptions = useMemo(
     () => [
       { value: 'Cash', label: 'Cash' },
@@ -41,6 +53,36 @@ export default function AddTransactionForm({ onDone, compact }) {
     ],
     [state.bankAccounts],
   )
+
+  useEffect(() => {
+    const authConfig = { withCredentials: true }
+
+    const loadMissingLists = async () => {
+      try {
+        if (state.categories.length === 0) {
+          const response = await axios.get(`${API_BASE}/categories`, authConfig)
+          dispatch(fetchCategoriesSuccess(response.data.categories.map((category) => ({
+            ...category,
+            color: category.color || '',
+            essential: category.isEssential,
+          }))))
+        }
+        if (state.bankAccounts.length === 0) {
+          const response = await axios.get(`${API_BASE}/payment-methods`, authConfig)
+          dispatch(fetchBankAccountsSuccess(response.data.paymentMethods.map((account) => ({
+            ...account,
+            balance: Number(account.balance),
+          }))))
+        }
+        if (state.contacts.length === 0) {
+          const response = await axios.get(`${API_BASE}/contacts`, authConfig)
+          dispatch(fetchContactsSuccess(response.data.contacts))
+        }
+      } catch {
+      }
+    }
+    loadMissingLists()
+  }, [dispatch])
 
   useEffect(() => {
     if (input.categoryName && !categories.some((category) => category.name === input.categoryName)) {
@@ -57,8 +99,8 @@ export default function AddTransactionForm({ onDone, compact }) {
     event.preventDefault()
     if (loading) return
 
-    if (!input.type || !input.amount || !input.categoryName || !input.description || !input.method || !input.date) {
-      dispatch(fetchTransactionsFailure('Please fill in type, amount, category, description, payment and date.'))
+    if (!input.type || !input.amount || !input.categoryName  || !input.method || !input.date) {
+      dispatch(fetchTransactionsFailure('Please fill in type, amount, category, payment and date.'))
       return
     }
 
@@ -131,14 +173,20 @@ export default function AddTransactionForm({ onDone, compact }) {
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Category">
-          <GlassSelect name="categoryName" value={input.categoryName} onChange={handleChange}>
-            <option value="">{input.type ? 'Select a category…' : 'Pick a type first'}</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.name}>
-                {category.name}
-              </option>
-            ))}
-          </GlassSelect>
+          <SearchableSelect
+            value={input.categoryName}
+            onChange={(categoryName) => setInput({ ...input, categoryName })}
+            options={categoryOptions}
+            disabled={!input.type}
+            placeholder={input.type ? 'Search categories…' : 'Pick a type first'}
+            emptyMessage={
+              !input.type
+                ? 'Pick a type first'
+                : categoryOptions.length === 0
+                  ? `No ${input.type} categories yet — add one on the Categories page`
+                  : 'No categories match'
+            }
+          />
         </Field>
         <Field label="Payment">
           <GlassSelect name="method" value={input.method} onChange={handleChange}>

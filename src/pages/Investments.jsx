@@ -1,20 +1,31 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Plus, Pencil, Trash2, LineChart, Landmark, CandlestickChart, Gem,
   Bitcoin, Wallet, Building2, Check,
 } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
-import { addInvestment, updateInvestment, deleteInvestment } from '../redux/slices/investmentsSlice.js'
+import {
+  fetchInvestmentsStart,
+  fetchInvestmentsSuccess,
+  fetchInvestmentsFailure,
+  addInvestment,
+  updateInvestment,
+  deleteInvestment,
+} from '../redux/slices/investmentsSlice.js'
 import { currency, fullDate } from '../lib/format.js'
 import PageHeader from '../components/PageHeader.jsx'
 import { Field, GlassInput, GlassSelect } from '../components/ui/Glass.jsx'
 import Drawer from '../components/ui/Drawer.jsx'
+import axios from 'axios'
+import { API_BASE, errMessage } from '../lib/api.js'
 
 const TYPES = ['SIP', 'Mutual Fund', 'Fixed Deposit', 'Stocks', 'Gold', 'Bonds', 'Crypto', 'Real Estate', 'Other']
 const FREQUENCIES = ['Monthly', 'One-time']
 
 const emptyInvestment = { name: '', type: '', frequency: '', amount: '', date: '', notes: '' }
+
+const toUi = (investment) => ({ ...investment, amount: Number(investment.amount) })
 
 const iconForType = (type) =>
 ({
@@ -34,13 +45,15 @@ function SummaryCard({ label, value, sub }) {
 
 export default function Investments() {
   const dispatch = useDispatch()
-  const { investments } = useSelector((state) => state.investments)
+  const { investments, loading, error } = useSelector((state) => state.investments)
 
   const [input, setInput] = useState(emptyInvestment)
   const [editingId, setEditingId] = useState(null)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
-  const [error, setError] = useState('')
   const [toast, setToast] = useState('')
+
+  const authConfig = { withCredentials: true }
+  const setError = (message) => dispatch(fetchInvestmentsFailure(message))
 
   const sortedInvestments = useMemo(
     () => [...investments].sort((first, second) => new Date(second.date || 0) - new Date(first.date || 0)),
@@ -87,8 +100,9 @@ export default function Investments() {
     setInput({ ...input, [name]: type === 'checkbox' ? checked : value })
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (loading) return
 
     if (!input.name.trim()) { setError('Investment name is required.'); return }
     if (!input.type) { setError('Please pick a type.'); return }
@@ -96,7 +110,6 @@ export default function Investments() {
     if (!input.amount || Number(input.amount) <= 0) { setError('Enter a valid amount.'); return }
     if (!input.date) { setError('Please pick a date.'); return }
 
-    setError('')
     const payload = {
       name: input.name.trim(),
       type: input.type,
@@ -106,19 +119,49 @@ export default function Investments() {
       notes: input.notes.trim(),
     }
 
-    if (editingId) {
-      dispatch(updateInvestment({ id: editingId, ...payload }))
-      showToast('Investment updated')
-    } else {
-      dispatch(addInvestment(payload))
-      showToast('Investment added')
+    dispatch(fetchInvestmentsStart())
+
+    try {
+      if (editingId) {
+        const response = await axios.put(`${API_BASE}/investments/${editingId}`, payload, authConfig)
+        dispatch(updateInvestment(toUi(response.data.investment)))
+        showToast('Investment updated')
+      } else {
+        const response = await axios.post(`${API_BASE}/investments`, payload, authConfig)
+        dispatch(addInvestment(toUi(response.data.investment)))
+        showToast('Investment added')
+      }
+      closeDrawer()
+    } catch (error) {
+      dispatch(fetchInvestmentsFailure(errMessage(error, 'Could not save this investment.')))
     }
-    closeDrawer()
   }
 
-  const handleDelete = (investment) => {
-    dispatch(deleteInvestment(investment.id))
-    showToast('Investment deleted')
+  useEffect(() => {
+    const load = async () => {
+      dispatch(fetchInvestmentsStart())
+
+      try {
+        const response = await axios.get(`${API_BASE}/investments`, authConfig)
+        dispatch(fetchInvestmentsSuccess(response.data.investments.map(toUi)))
+      } catch (error) {
+        dispatch(fetchInvestmentsFailure(errMessage(error, 'Could not load your investments.')))
+      }
+    }
+    load()
+  }, [dispatch])
+
+  
+  const handleDelete = async (investment) => {
+    dispatch(fetchInvestmentsStart())
+
+    try {
+      await axios.delete(`${API_BASE}/investments/${investment.id}`, authConfig)
+      dispatch(deleteInvestment(investment.id))
+      showToast('Investment deleted')
+    } catch (error) {
+      dispatch(fetchInvestmentsFailure(errMessage(error, 'Could not delete this investment.')))
+    }
   }
 
   return (
@@ -233,8 +276,8 @@ export default function Investments() {
         subtitle="Record a SIP, fund, deposit, stock and more"
         footer={
           <div className="grid grid-cols-2 gap-2">
-            <button type="submit" form="investment-form" className="rounded-lg bg-[var(--accent)] py-3 text-sm font-bold text-white transition hover:opacity-90">
-              {editingId ? 'Save changes' : 'Save investment'}
+            <button type="submit" form="investment-form" disabled={loading} className="rounded-lg bg-[var(--accent)] py-3 text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-60">
+              {loading ? 'Saving…' : editingId ? 'Save changes' : 'Save investment'}
             </button>
             <button type="button" onClick={closeDrawer} className="rounded-lg py-3 text-sm font-semibold text-muted transition hover:text-[var(--text)]">Cancel</button>
           </div>

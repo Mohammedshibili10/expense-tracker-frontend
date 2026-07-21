@@ -1,9 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { BUDGETS } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  budgets: BUDGETS,
+  budgets: [],
   loading: false,
   error: null,
 };

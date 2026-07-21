@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, AlertTriangle } from 'lucide-react'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import { selectAppState } from '../redux/selectors.js'
 import {
   fetchCategoriesStart,
+  fetchCategoriesSuccess,
   fetchCategoriesFailure,
   addCategory,
   deleteCategory,
@@ -17,11 +18,24 @@ import Panel from '../components/ui/Panel.jsx'
 import Icon from '../components/ui/Icon.jsx'
 import axios from 'axios'
 import { API_BASE, errMessage } from '../lib/api.js'
+import { fetchTransactionsSuccess } from '../redux/slices/transactionsSlice.js'
 
 const ICON_CHOICES = ['UtensilsCrossed', 'Car', 'ShoppingBag', 'ReceiptText', 'Clapperboard', 'HeartPulse', 'GraduationCap', 'Gift', 'Wallet', 'TrendingUp', 'Coins', 'Plane', 'Home', 'Coffee', 'Dumbbell', 'Shapes']
-const COLORS = ['#FB7185', '#5B8DEF', '#A66CFF', '#FBBF24', '#34D399', '#2DD4BF', '#F472B6', '#F97316']
+const emptyCategory = { name: '', icon: '', isEssential: false }
 
-const emptyCategory = { name: '', icon: '', color: '', essential: false }
+const toUi = (category) => ({
+  id: category.id,
+  name: category.name,
+  icon: category.icon,
+  kind: category.kind,
+  essential: category.isEssential,
+})
+
+const transactionToUi = (transaction) => ({
+  ...transaction,
+  category: transaction.categoryName,
+  amount: Number(transaction.amount),
+})
 
 export default function Categories() {
   const state = useSelector(selectAppState, shallowEqual)
@@ -33,6 +47,27 @@ export default function Categories() {
 
   const list = state.categories.filter((category) => category.kind === kind)
 
+  const authConfig = { withCredentials: true }
+
+  useEffect(() => {
+    const load = async () => {
+      dispatch(fetchCategoriesStart())
+
+      try {
+        const [categoriesResponse, transactionsResponse] = await Promise.all([
+          axios.get(`${API_BASE}/categories`, authConfig),
+          axios.get(`${API_BASE}/transactions`, authConfig),
+        ])
+
+        dispatch(fetchCategoriesSuccess(categoriesResponse.data.categories.map(toUi)))
+        dispatch(fetchTransactionsSuccess(transactionsResponse.data.transactions.map(transactionToUi)))
+      } catch (error) {
+        dispatch(fetchCategoriesFailure(errMessage(error, 'Could not load your categories.')))
+      }
+    }
+    load()
+  }, [dispatch])
+
   const handleChange = (event) => {
     const { name, value, type, checked } = event.target
     setInput({ ...input, [name]: type === 'checkbox' ? checked : value })
@@ -41,22 +76,38 @@ export default function Categories() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (loading) return
-    if (!input.name || !input.icon || !input.color) return
+    if (!input.name || !input.icon) return
 
     dispatch(fetchCategoriesStart())
 
     try {
       const response = await axios.post(
         `${API_BASE}/categories`,
-        { name: input.name, icon: input.icon, isEssential: input.essential },
-        { withCredentials: true },
+        {
+          name: input.name,
+          icon: input.icon,
+          kind,
+          isEssential: input.isEssential,
+        },
+        authConfig,
       )
 
-      dispatch(addCategory({ ...input, kind, id: response.data.category.id }))
+      dispatch(addCategory(toUi(response.data.category)))
       setInput(emptyCategory)
       setOpen(false)
     } catch (error) {
       dispatch(fetchCategoriesFailure(errMessage(error, 'Could not create the category.')))
+    }
+  }
+
+  const handleDelete = async (id) => {
+    dispatch(fetchCategoriesStart())
+
+    try {
+      await axios.delete(`${API_BASE}/categories/${id}`, authConfig)
+      dispatch(deleteCategory(id))
+    } catch (error) {
+      dispatch(fetchCategoriesFailure(errMessage(error, 'Could not delete the category.')))
     }
   }
 
@@ -73,13 +124,19 @@ export default function Categories() {
         <Chip active={kind === 'income'} onClick={() => setKind('income')}>Income</Chip>
       </div>
 
+      {error && !open && (
+        <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-400">
+          <AlertTriangle size={16} /> {error}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {list.map((category, index) => {
           const spent = spentByCategory(state.transactions, category.name)
           return (
             <motion.div key={category.id} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: index * 0.04 }}>
               <GlassCard className="group relative p-4">
-                <button onClick={() => dispatch(deleteCategory(category.id))} className="absolute right-3 top-3 rounded-lg p-1 text-muted opacity-0 transition hover:text-[var(--neg)] group-hover:opacity-100">
+                <button onClick={() => handleDelete(category.id)} className="absolute right-3 top-3 rounded-lg p-1 text-muted opacity-0 transition hover:text-[var(--neg)] group-hover:opacity-100">
                   <Trash2 size={14} />
                 </button>
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--inset)] text-[var(--text-muted)] shadow-md">
@@ -92,6 +149,17 @@ export default function Categories() {
             </motion.div>
           )
         })}
+
+        {list.length === 0 && !loading && (
+          <GlassCard hover={false} className="col-span-full flex flex-col items-center gap-2 p-10 text-center">
+            <p className="text-sm text-muted">
+              No {kind === 'expense' ? 'expense' : 'income'} categories yet. Add your first one.
+            </p>
+            <GlassButton size="sm" variant="primary" onClick={() => setOpen(true)}>
+              <Plus size={15} /> Add Category
+            </GlassButton>
+          </GlassCard>
+        )}
       </div>
 
       <Panel open={open} onClose={() => setOpen(false)} title="New Category" subtitle={`${kind === 'expense' ? 'Expense' : 'Income'} category`}>
@@ -109,20 +177,11 @@ export default function Categories() {
               ))}
             </div>
           </Field>
-          <Field label="Colour">
-            <div className="flex flex-wrap gap-2">
-              {COLORS.map((swatch) => (
-                <button key={swatch} type="button" onClick={() => setInput({ ...input, color: swatch })}
-                  aria-label={swatch}
-                  className={`h-9 w-9 rounded-xl transition ${input.color === swatch ? 'ring-2 ring-[var(--text)] ring-offset-2 ring-offset-[var(--card)]' : ''}`}
-                  style={{ background: swatch }} />
-              ))}
-            </div>
-          </Field>
           <label className="flex items-center gap-3">
-            <input type="checkbox" name="essential" checked={input.essential} onChange={handleChange} className="h-4 w-4 accent-[var(--accent)]" />
+            <input type="checkbox" name="isEssential" checked={input.isEssential} onChange={handleChange} className="h-4 w-4 accent-[var(--accent)]" />
             <span className="text-sm font-medium">Mark as essential spending</span>
           </label>
+
           {error && <p className="-mt-1 text-xs font-semibold text-[var(--neg)]">{error}</p>}
 
           <GlassButton type="submit" variant="primary" size="lg" className="w-full disabled:opacity-60" disabled={loading}>

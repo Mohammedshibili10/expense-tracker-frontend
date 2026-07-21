@@ -1,10 +1,9 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { BANK_ACCOUNTS } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  bankAccounts: BANK_ACCOUNTS,
-  defaultBankAccountId: BANK_ACCOUNTS[0]?.id ?? null,
+  bankAccounts: [],
+  defaultBankAccountId: null,
   defaultPaymentMethod: 'Bank',
   loading: false,
   error: null,

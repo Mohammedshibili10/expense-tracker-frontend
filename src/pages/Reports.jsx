@@ -1,12 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, PiggyBank,
   Wallet, CreditCard, Receipt, Crown, Flame, CalendarDays, ChevronRight,
-  SlidersHorizontal, ChevronUp, ChevronDown, RotateCcw,
+  SlidersHorizontal, ChevronUp, ChevronDown, RotateCcw, AlertTriangle,
 } from 'lucide-react'
-import { useSelector, shallowEqual } from 'react-redux'
+import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import { selectAppState } from '../redux/selectors.js'
+import { API_BASE, errMessage } from '../lib/api.js'
+import axios from 'axios'
+import { fetchTransactionsSuccess } from '../redux/slices/transactionsSlice.js'
+import { fetchCategoriesSuccess } from '../redux/slices/categoriesSlice.js'
+import { fetchBudgetsSuccess } from '../redux/slices/budgetsSlice.js'
 import {
   totals, byCategoryBreakdown, byMethod, spentByCategory, monthsAvailable,
 } from '../lib/derive.js'
@@ -69,9 +74,54 @@ const pctChange = (now, prev) => {
   return Math.round(((now - prev) / prev) * 100)
 }
 
+const authConfig = { withCredentials: true }
+
+const transactionToUi = (transaction) => ({
+  ...transaction,
+  category: transaction.categoryName,
+  amount: Number(transaction.amount),
+})
+
+const categoryToUi = (category) => ({
+  id: category.id,
+  name: category.name,
+  icon: category.icon,
+  kind: category.kind,
+  essential: category.isEssential,
+})
+
+const budgetToUi = (budget) => ({
+  id: budget.id,
+  name: budget.budgetname,
+  category: budget.categoryName,
+  limit: Number(budget.limit),
+  period: budget.period,
+})
+
 export default function Reports() {
   const state = useSelector(selectAppState, shallowEqual)
+  const dispatch = useDispatch()
   const tx = state.transactions
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [transactionsResponse, categoriesResponse, budgetsResponse] = await Promise.all([
+          axios.get(`${API_BASE}/transactions`, authConfig),
+          axios.get(`${API_BASE}/categories`, authConfig),
+          axios.get(`${API_BASE}/budgets`, authConfig),
+        ])
+
+        dispatch(fetchTransactionsSuccess(transactionsResponse.data.transactions.map(transactionToUi)))
+        dispatch(fetchCategoriesSuccess(categoriesResponse.data.categories.map(categoryToUi)))
+        dispatch(fetchBudgetsSuccess(budgetsResponse.data.budgets.map(budgetToUi)))
+      } catch (error) {
+        setLoadError(errMessage(error, 'Could not load your reports.'))
+      }
+    }
+    load()
+  }, [dispatch])
 
   const currentMonthKey = monthKey(new Date().toISOString())
 
@@ -167,6 +217,12 @@ export default function Reports() {
           {showFilters ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </button>
       </PageHeader>
+
+      {loadError && (
+        <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-400">
+          <AlertTriangle size={16} /> {loadError}
+        </div>
+      )}
 
       {showFilters && (
         <Reveal>

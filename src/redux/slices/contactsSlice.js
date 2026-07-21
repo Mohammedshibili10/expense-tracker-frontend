@@ -1,9 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { CONTACTS } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  contacts: CONTACTS,
+  contacts: [],
   loading: false,
   error: null,
 };

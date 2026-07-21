@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { TrendingUp, TrendingDown } from 'lucide-react'
+import { TrendingUp, TrendingDown, AlertTriangle } from 'lucide-react'
 import { AreaChart, Area, ResponsiveContainer, XAxis, Tooltip } from 'recharts'
-import { useSelector, shallowEqual } from 'react-redux'
+import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import { selectAppState } from '../redux/selectors.js'
 import { monthIncome, monthSpend } from '../lib/insights.js'
 import { totals, last6Months } from '../lib/derive.js'
 import { currency, shortDate, monthKey } from '../lib/format.js'
+import { errMessage } from '../lib/api.js'
+import { loadSharedData } from '../lib/sharedData.js'
 import Icon from '../components/ui/Icon.jsx'
 
 const pctChange = (a, b) => (b ? Math.round(((a - b) / Math.abs(b)) * 100) : a > 0 ? 100 : 0)
@@ -35,9 +37,18 @@ function SectionCard({ label, value, deltaPct, footSub }) {
 
 export default function Dashboard() {
   const state = useSelector(selectAppState, shallowEqual)
+  const dispatch = useDispatch()
   const tx = state.transactions
   const dark = state.theme === 'dark'
   const [months, setMonths] = useState(6)
+  const [error, setError] = useState('')
+
+ 
+  useEffect(() => {
+    loadSharedData(dispatch).catch((err) => {
+      setError(errMessage(err, 'Could not load your dashboard.'))
+    })
+  }, [dispatch])
 
   const { balance } = useMemo(() => totals(tx), [tx])
   const { thisKey, prevKey } = useMemo(() => {
@@ -64,6 +75,12 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-400">
+          <AlertTriangle size={16} /> {error}
+        </div>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SectionCard label="Total Balance" value={currency(balance)} deltaPct={pctChange(netNow, netPrev)} footSub="Net position vs last month" />
         <SectionCard label="Income (this month)" value={currency(incNow)} deltaPct={pctChange(incNow, incPrev)} footSub="Income for the current period" />

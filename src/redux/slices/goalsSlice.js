@@ -1,9 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { GOALS } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  goals: GOALS,
+  goals: [],
   loading: false,
   error: null,
 };
@@ -26,20 +25,24 @@ const goalsSlice = createSlice({
     },
     addGoal: {
       reducer: (state, action) => {
+        state.loading = false;
         state.goals.push(action.payload);
       },
       prepare: (goal) => ({ payload: { id: uid(), saved: 0, ...goal } }),
     },
     updateGoal: (state, action) => {
+      state.loading = false;
       const i = state.goals.findIndex((g) => g.id === action.payload.id);
       if (i !== -1) state.goals[i] = { ...state.goals[i], ...action.payload };
     },
     contributeGoal: (state, action) => {
+      state.loading = false;
       const { id, amount } = action.payload;
       const g = state.goals.find((x) => x.id === id);
       if (g) g.saved = (g.saved || 0) + Number(amount || 0);
     },
     deleteGoal: (state, action) => {
+      state.loading = false;
       const id = action.payload?.id ?? action.payload;
       state.goals = state.goals.filter((g) => g.id !== id);
     },
