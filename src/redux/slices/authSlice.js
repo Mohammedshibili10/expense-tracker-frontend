@@ -1,14 +1,7 @@
 import { createSlice } from '@reduxjs/toolkit';
 
 const initialState = {
-  user: {
-    id: 'u1',
-    name: 'Alex Morgan',
-    email: 'alex@atlas.money',
-  
-    role: 'user',
-    joined: new Date().toISOString(),
-  },
+  user: null,
   isAuthenticated: false,
   loading:false,
   error:null,

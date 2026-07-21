@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { authApi } from '../lib/api.js'
 import { loginSuccess } from '../redux/slices/authSlice.js'
+import { setTheme } from '../redux/slices/themeSlice.js'
 import AuthShell, { AuthField, PasswordField, SubmitButton } from '../components/AuthShell.jsx'
 
 const PHONE_DIGITS = (v) => v.replace(/[^\d+\s-]/g, '')
@@ -42,6 +43,7 @@ export default function Login() {
       const res = await authApi.login(input.phone.trim(), input.mpin)
       const user = { ...res.user, name: res.user?.fullName }
       dispatch(loginSuccess({ user }))
+      if (user.theme) dispatch(setTheme(user.theme))
       navigate(user.role === 'admin' ? '/admin' : '/', { replace: true })
     } catch (err) {
       setServerError(err.message)

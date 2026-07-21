@@ -2,13 +2,24 @@ import { motion } from 'framer-motion'
 import { Moon, Sun } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import { toggleTheme } from '../redux/slices/themeSlice.js'
+import axios from 'axios'
+import { API_BASE } from '../lib/api.js'
 
 export default function ThemeToggle() {
   const dispatch = useDispatch()
   const dark = useSelector((s) => s.theme.theme === 'dark')
+
+  const onToggle = () => {
+    const next = dark ? 'light' : 'dark'
+    dispatch(toggleTheme())
+    axios
+      .patch(`${API_BASE}/auth/preferences`, { theme: next }, { withCredentials: true })
+      .catch(() => {})
+  }
+
   return (
     <button
-      onClick={() => dispatch(toggleTheme())}
+      onClick={onToggle}
       aria-label="Toggle theme"
       className="glass relative flex h-10 w-[70px] items-center rounded-full p-1 transition-all duration-300"
     >

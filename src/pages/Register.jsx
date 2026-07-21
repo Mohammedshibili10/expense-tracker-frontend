@@ -117,7 +117,7 @@ export default function Register() {
     setServerError('')
     setErrors({})
     try {
-      const res = await authApi.sendOtp(input.phone.trim())
+      const res = await authApi.resendOtp(input.phone.trim(), 'register')
       setDevOtp(res.devOtp || '')
       setInput((prev) => ({ ...prev, otp: '' }))
     } catch (err) {

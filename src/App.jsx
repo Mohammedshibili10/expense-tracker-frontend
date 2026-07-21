@@ -15,8 +15,10 @@ import Contacts from './pages/Contacts.jsx'
 import Settings from './pages/Settings.jsx'
 import Notifications from './pages/Notifications.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
+import AdminOverview from './pages/AdminOverview.jsx'
 import AdminLayout from './components/AdminLayout.jsx'
 import RequireAdmin from './components/RequireAdmin.jsx'
+import RequireAuth from './components/RequireAuth.jsx'
 import RedirectIfAuthed from './components/RedirectIfAuthed.jsx'
 import Login from './pages/Login.jsx'
 import Register from './pages/Register.jsx'
@@ -25,7 +27,8 @@ import ForgotMpin from './pages/ForgotMpin.jsx'
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route element={<RequireAuth />}>
+        <Route element={<Layout />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/transactions" element={<Transactions />} />
         <Route path="/reports" element={<Reports />} />
@@ -39,11 +42,13 @@ export default function App() {
         <Route path="/contacts" element={<Contacts />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/notifications" element={<Notifications />} />
+        </Route>
       </Route>
 
       <Route element={<RequireAdmin />}>
         <Route element={<AdminLayout />}>
-          <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin" element={<AdminOverview />} />
+          <Route path="/admin/users" element={<AdminDashboard />} />
         </Route>
       </Route>
 

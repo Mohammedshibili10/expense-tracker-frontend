@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { Provider } from 'react-redux'
 import store from './store/store.js'
 import ThemeEffect from './components/ThemeEffect.jsx'
+import SessionGate from './components/SessionGate.jsx'
 import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -12,7 +13,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <Provider store={store}>
         <ThemeEffect>
-          <App />
+          <SessionGate>
+            <App />
+          </SessionGate>
         </ThemeEffect>
       </Provider>
     </BrowserRouter>

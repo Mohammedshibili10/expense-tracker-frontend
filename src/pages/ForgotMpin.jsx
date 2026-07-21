@@ -110,7 +110,7 @@ export default function ForgotMpin() {
     setServerError('')
     setErrors({})
     try {
-      const res = await authApi.sendResetOtp(input.phone.trim())
+      const res = await authApi.resendOtp(input.phone.trim(), 'reset')
       setDevOtp(res.devOtp || '')
       setInput((prev) => ({ ...prev, otp: '' }))
     } catch (err) {

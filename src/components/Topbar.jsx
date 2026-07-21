@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, Search, Compass } from 'lucide-react'
 import { useSelector, shallowEqual } from 'react-redux'
@@ -12,6 +13,28 @@ export default function Topbar() {
   const navigate = useNavigate()
   const unread = state.notifications.filter((n) => !n.read).length
   const user = state.user
+  const [query, setQuery] = useState('')
+  const searchRef = useRef(null)
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== '/') return
+      const tag = document.activeElement?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      event.preventDefault()
+      searchRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const onSearch = (event) => {
+    event.preventDefault()
+    const term = query.trim()
+    if (!term) return
+    navigate(`/transactions?q=${encodeURIComponent(term)}`)
+    searchRef.current?.blur()
+  }
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/80 backdrop-blur-xl">
@@ -30,14 +53,22 @@ export default function Topbar() {
           </p>
         </div>
 
-        <div className="ml-auto hidden items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3 py-2 text-sm text-[var(--text-soft)] transition focus-within:border-[var(--accent)] md:flex md:w-64">
-          <Search size={16} />
+        <form
+          onSubmit={onSearch}
+          className="ml-auto hidden items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--inset)] px-3 py-2 text-sm text-[var(--text-soft)] transition focus-within:border-[var(--accent)] md:flex md:w-64"
+        >
+          <button type="submit" aria-label="Search" className="shrink-0 transition hover:text-[var(--text)]">
+            <Search size={16} />
+          </button>
           <input
+            ref={searchRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
             className="w-full bg-transparent text-[var(--text)] placeholder:text-[var(--text-soft)] focus:outline-none"
             placeholder="Search transactions…"
           />
           <kbd className="rounded border border-[var(--border)] px-1.5 text-[10px] font-semibold">/</kbd>
-        </div>
+        </form>
 
         <div className="ml-auto flex items-center gap-1.5 md:ml-0">
           <ThemeToggle />

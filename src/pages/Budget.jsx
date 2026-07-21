@@ -16,6 +16,8 @@ import {
   updateBudget,
   deleteBudget,
 } from '../redux/slices/budgetsSlice.js'
+import { fetchCategoriesSuccess } from '../redux/slices/categoriesSlice.js'
+import { fetchTransactionsSuccess } from '../redux/slices/transactionsSlice.js'
 import PageHeader from '../components/PageHeader.jsx'
 import { GlassCard, GlassButton, Field, GlassInput, GlassSelect } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
@@ -25,13 +27,27 @@ const DEFAULT_COLOR = '#5B8DEF'
 
 const emptyInput = { budgetname: '', categoryName: '', limit: '', period: '' }
 
-const toUi = (budget) => ({
+const budgetToUi = (budget) => ({
   id: budget.id,
   name: budget.budgetname,
   category: budget.categoryName,
   limit: Number(budget.limit),
   period: budget.period,
   color: DEFAULT_COLOR,
+})
+
+const categoryToUi = (category) => ({
+  id: category.id,
+  name: category.name,
+  icon: category.icon,
+  kind: category.kind,
+  essential: category.isEssential,
+})
+
+const transactionToUi = (transaction) => ({
+  ...transaction,
+  category: transaction.categoryName,
+  amount: Number(transaction.amount),
 })
 
 export default function Budget() {
@@ -67,8 +83,15 @@ export default function Budget() {
       dispatch(fetchBudgetsStart())
 
       try {
-        const response = await axios.get(`${API_BASE}/budgets`, authConfig)
-        dispatch(fetchBudgetsSuccess(response.data.budgets.map(toUi)))
+        const [budgetsResponse, categoriesResponse, transactionsResponse] = await Promise.all([
+          axios.get(`${API_BASE}/budgets`, authConfig),
+          axios.get(`${API_BASE}/categories`, authConfig),
+          axios.get(`${API_BASE}/transactions`, authConfig),
+        ])
+
+        dispatch(fetchBudgetsSuccess(budgetsResponse.data.budgets.map(budgetToUi)))
+        dispatch(fetchCategoriesSuccess(categoriesResponse.data.categories.map(categoryToUi)))
+        dispatch(fetchTransactionsSuccess(transactionsResponse.data.transactions.map(transactionToUi)))
       } catch (error) {
         dispatch(fetchBudgetsFailure(errMessage(error, 'Could not load your budgets.')))
       }
@@ -107,7 +130,7 @@ export default function Budget() {
         ? await axios.put(`${API_BASE}/budgets/${editing}`, payload, authConfig)
         : await axios.post(`${API_BASE}/budgets`, payload, authConfig)
 
-      dispatch(editing ? updateBudget(toUi(response.data.budget)) : addBudget(toUi(response.data.budget)))
+      dispatch(editing ? updateBudget(budgetToUi(response.data.budget)) : addBudget(budgetToUi(response.data.budget)))
       setOpen(false)
     } catch (error) {
       dispatch(fetchBudgetsFailure(errMessage(error, 'Could not save the budget.')))
@@ -124,6 +147,21 @@ export default function Budget() {
       dispatch(fetchBudgetsFailure(errMessage(error, 'Could not delete the budget.')))
     }
   }
+  useEffect(()=>{
+    const getCategory =async()=>{
+      dispatch(fetchCategoriesStart())
+       try {
+        const response= await axios.get(`${API_BASE}/categories`,authConfig)
+         dispatch(fetchCategoriesSuccess(response.data.categories.map(toUi)))
+        
+       } catch (error) {
+        console.log(error)
+        dispatch(fetchCategoriesFailure(errMessage(error, 'Could not save the categories.')))
+       }
+
+    }
+getCategory()
+  },[dispatch,])
 
   const statusOf = (pct) =>
     pct >= 100 ? { label: 'Over budget', tone: 'text-[var(--text)]', icon: AlertTriangle }

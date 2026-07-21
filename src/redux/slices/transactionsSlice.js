@@ -1,9 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
-import { TRANSACTIONS } from '../../lib/seed.js';
 import { uid } from '../../lib/format.js';
 
 const initialState = {
-  transactions: TRANSACTIONS,
+  transactions: [],
   loading: false,
   error: null,
 };
