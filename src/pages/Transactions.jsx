@@ -13,10 +13,11 @@ import { GlassSelect } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
 import TransactionRow from '../components/TransactionRow.jsx'
 import AddTransactionForm from '../components/AddTransactionForm.jsx'
-import { fetchTransactionsFailure, fetchTransactionsStart, fetchTransactionsSuccess } from '../redux/slices/transactionsSlice.js'
+import { fetchTransactionsFailure, fetchTransactionsStart, fetchTransactionsSuccess, deleteTransaction } from '../redux/slices/transactionsSlice.js'
 import { API_BASE, errMessage } from '../lib/api.js'
 import axios from 'axios'
 import { fetchCategoriesSuccess } from '../redux/slices/categoriesSlice.js'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const dayKey = (d) => {
   const x = new Date(d)
@@ -52,9 +53,20 @@ export default function Transactions() {
   const [showFilters, setShowFilters] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const dispatch = useDispatch()
+  const confirm = useConfirm()
   const categories = state.categories
   const activeFilters = (typeFilter !== 'all' ? 1 : 0) + (catFilter !== 'all' ? 1 : 0)
   const clearFilters = () => { setTypeFilter('all'); setCatFilter('all') }
+
+  const handleDeleteTransaction = async (transaction) => {
+    if (!(await confirm({ title: 'Delete transaction?', message: `“${transaction.description || transaction.category}” will be permanently removed.` }))) return
+    try {
+      await axios.delete(`${API_BASE}/transactions/${transaction.id}`, { withCredentials: true })
+      dispatch(deleteTransaction(transaction.id))
+    } catch (error) {
+      dispatch(fetchTransactionsFailure(errMessage(error, 'Could not delete this transaction.')))
+    }
+  }
 
   const shiftDay = (delta) => {
     const [y, m, d] = selectedDate.split('-').map(Number)
@@ -228,6 +240,7 @@ export default function Transactions() {
                   tx={t}
                   category={categories.find((c) => c.name === t.category)}
                   categories={categories}
+                  onDelete={() => handleDeleteTransaction(t)}
                 />
               ))}
             </AnimatePresence>

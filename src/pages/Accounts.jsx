@@ -10,6 +10,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import { GlassCard, GlassButton, Field, GlassInput, GlassSelect } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
 import Icon from '../components/ui/Icon.jsx'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const TYPES = [
   { type: 'Bank', icon: 'Landmark', color: '#5B8DEF' },
@@ -22,9 +23,15 @@ const emptyAccount = { name: '', type: '', balance: '' }
 export default function Accounts() {
   const state = useSelector(selectAppState, shallowEqual)
   const dispatch = useDispatch()
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState(emptyAccount)
   const total = state.accounts.reduce((sum, account) => sum + Number(account.balance), 0)
+
+  const handleDelete = async (account) => {
+    if (!(await confirm({ title: 'Delete account?', message: `“${account.name}” will be removed.` }))) return
+    dispatch(deleteAccount(account.id))
+  }
 
   const handleChange = (event) => {
     const { name, value, type, checked } = event.target
@@ -57,7 +64,7 @@ export default function Accounts() {
                 <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--inset)] text-[var(--text-muted)] shadow-md">
                   <Icon name={account.icon} size={22} />
                 </span>
-                <button onClick={() => dispatch(deleteAccount(account.id))} className="rounded-lg p-1.5 text-muted opacity-0 transition hover:text-[var(--neg)] group-hover:opacity-100">
+                <button onClick={() => handleDelete(account)} className="rounded-lg p-1.5 text-muted opacity-0 transition hover:text-[var(--neg)] group-hover:opacity-100">
                   <Trash2 size={16} />
                 </button>
               </div>

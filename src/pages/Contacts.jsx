@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  UserPlus, Search, Trash2, Phone, Mail, Building2, CalendarDays,
+  UserPlus, Search, Trash2, Phone, CalendarDays,
   Camera, Check, Users,
 } from 'lucide-react'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
@@ -20,10 +20,11 @@ import PageHeader from '../components/PageHeader.jsx'
 import { Field, GlassInput, GlassSelect } from '../components/ui/Glass.jsx'
 import Drawer from '../components/ui/Drawer.jsx'
 import { Reveal } from '../components/ui/interactions.jsx'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const COLORS = ['#6366F1', '#8B5CF6', '#E11D48', '#16A34A', '#E8730C', '#0EA5A4', '#D946EF', '#0284C7']
 const ROLES = ['Family', 'Friend', 'Colleague', 'Business', 'Roommate', 'Other']
-const EMPTY = { name: '', email: '', phone: '', role: '', department: '', status: '', address: '', notes: '', photo: null }
+const EMPTY = { name: '', phone: '', role: '', status: '', notes: '', photo: null }
 
 function StatusBadge({ status }) {
   const active = status === 'Active'
@@ -39,6 +40,7 @@ export default function Contacts() {
   const state = useSelector(selectAppState, shallowEqual)
   const dispatch = useDispatch()
   const { loading, error: errorMessage } = useSelector((rootState) => rootState.contacts)
+  const confirm = useConfirm()
   const fileRef = useRef(null)
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState(EMPTY)
@@ -50,7 +52,7 @@ export default function Contacts() {
 
   const people = useMemo(() => {
     const matching = state.contacts.filter((contact) => {
-      const searchable = `${contact.name} ${contact.email || ''} ${contact.phone || ''} ${contact.role || ''}`.toLowerCase()
+      const searchable = `${contact.name} ${contact.phone || ''} ${contact.role || ''}`.toLowerCase()
       const matchesQuery = searchable.includes(searchQuery.toLowerCase())
       const matchesStatus = statusFilter === 'all' || (contact.status || 'Active') === statusFilter
       return matchesQuery && matchesStatus
@@ -156,6 +158,8 @@ export default function Contacts() {
   }
 
   const handleDelete = async (id) => {
+    if (!(await confirm({ title: 'Delete person?', message: 'This person will be permanently removed from your directory.' }))) return
+
     dispatch(fetchContactsStart())
 
     try {
@@ -180,7 +184,7 @@ export default function Contacts() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-          <GlassInput value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, email, phone…" className="pl-11" />
+          <GlassInput value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, phone…" className="pl-11" />
         </div>
         <div className="flex gap-2">
           <GlassSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="sm:w-40">
@@ -223,11 +227,7 @@ export default function Contacts() {
                 </div>
 
                 <div className="mt-4 space-y-1.5 border-t border-[var(--border)] pt-3 text-sm">
-                  <p className="flex items-center gap-2 text-muted"><Mail size={14} className="shrink-0" /> <span className="truncate">{person.email || '—'}</span></p>
                   <p className="flex items-center gap-2 text-muted"><Phone size={14} className="shrink-0" /> {person.phone || '—'}</p>
-                  {person.department && person.department !== '—' && (
-                    <p className="flex items-center gap-2 text-muted"><Building2 size={14} className="shrink-0" /> {person.department}</p>
-                  )}
                   <p className="flex items-center gap-2 text-muted"><CalendarDays size={14} className="shrink-0" /> Joined {fullDate(person.joined || new Date().toISOString())}</p>
                 </div>
 
@@ -274,6 +274,7 @@ export default function Contacts() {
         }
       >
         <div className="space-y-4">
+          {/* Profile photo upload hidden for now.
           <div className="flex items-center gap-4">
             <button onClick={() => fileRef.current?.click()} className="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--inset)] text-[var(--text-soft)] transition hover:border-[var(--accent)]">
               {input.photo ? <img src={input.photo} alt="" className="h-full w-full object-cover" /> : <Camera size={22} />}
@@ -285,30 +286,23 @@ export default function Contacts() {
             </div>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
           </div>
+          */}
 
           <Field label="Full name">
             <GlassInput name="name" value={input.name} onChange={handleChange} placeholder="e.g. Priya Verma" autoFocus />
           </Field>
           {errorMessage && <p className="-mt-2 text-xs font-semibold text-[var(--neg)]">{errorMessage}</p>}
 
-          <Field label="Email address">
-            <GlassInput type="email" name="email" value={input.email} onChange={handleChange} placeholder="name@email.com" />
-          </Field>
           <Field label="Mobile number">
             <GlassInput name="phone" value={input.phone} onChange={handleChange} placeholder="+91 …" />
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Role">
-              <GlassSelect name="role" value={input.role} onChange={handleChange}>
-                <option value="">Select a role…</option>
-                {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
-              </GlassSelect>
-            </Field>
-            <Field label="Department">
-              <GlassInput name="department" value={input.department} onChange={handleChange} placeholder="e.g. Engineering" />
-            </Field>
-          </div>
+          <Field label="Role">
+            <GlassSelect name="role" value={input.role} onChange={handleChange}>
+              <option value="">Select a role…</option>
+              {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+            </GlassSelect>
+          </Field>
 
           <Field label="Status">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--inset)] p-1">
@@ -324,9 +318,6 @@ export default function Contacts() {
             </div>
           </Field>
 
-          <Field label="Address (optional)">
-            <GlassInput name="address" value={input.address} onChange={handleChange} placeholder="City, State" />
-          </Field>
           <Field label="Notes (optional)">
             <textarea
               name="notes"

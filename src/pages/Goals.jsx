@@ -18,6 +18,7 @@ import PageHeader from '../components/PageHeader.jsx'
 import { GlassCard, GlassButton, Field, GlassInput } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
 import Icon from '../components/ui/Icon.jsx'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const ICONS = ['Laptop', 'Plane', 'ShieldCheck', 'Car', 'Home', 'Smartphone', 'Gift', 'GraduationCap', 'Target']
 
@@ -45,6 +46,7 @@ export default function Goals() {
   const state = useSelector(selectAppState, shallowEqual)
   const dispatch = useDispatch()
   const { loading, error } = useSelector((rootState) => rootState.goals)
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [contribFor, setContribFor] = useState(null)
   const [amount, setAmount] = useState('')
@@ -136,6 +138,8 @@ export default function Goals() {
   }
 
   const handleDelete = async (id) => {
+    if (!(await confirm({ title: 'Delete goal?', message: 'This saving goal will be permanently removed.' }))) return
+
     dispatch(fetchGoalsStart())
 
     try {

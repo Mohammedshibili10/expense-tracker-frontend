@@ -6,6 +6,7 @@ import { Provider } from 'react-redux'
 import store from './store/store.js'
 import ThemeEffect from './components/ThemeEffect.jsx'
 import SessionGate from './components/SessionGate.jsx'
+import { ConfirmProvider } from './components/ui/confirm.jsx'
 import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -13,9 +14,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <Provider store={store}>
         <ThemeEffect>
-          <SessionGate>
-            <App />
-          </SessionGate>
+          <ConfirmProvider>
+            <SessionGate>
+              <App />
+            </SessionGate>
+          </ConfirmProvider>
         </ThemeEffect>
       </Provider>
     </BrowserRouter>

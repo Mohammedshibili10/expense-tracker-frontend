@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Plus, Pencil, Trash2, LineChart, Landmark, CandlestickChart, Gem,
-  Bitcoin, Wallet, Building2, Check,
+  Bitcoin, Wallet, Building2, Check, Repeat, Pause, Play, Ban,
 } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import {
@@ -19,11 +19,12 @@ import { Field, GlassInput, GlassSelect } from '../components/ui/Glass.jsx'
 import Drawer from '../components/ui/Drawer.jsx'
 import axios from 'axios'
 import { API_BASE, errMessage } from '../lib/api.js'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const TYPES = ['SIP', 'Mutual Fund', 'Fixed Deposit', 'Stocks', 'Gold', 'Bonds', 'Crypto', 'Real Estate', 'Other']
-const FREQUENCIES = ['Monthly', 'One-time']
+const FREQUENCIES = ['Monthly', 'Weekly', 'Yearly', 'One-time']
 
-const emptyInvestment = { name: '', type: '', frequency: '', amount: '', date: '', notes: '' }
+const emptyInvestment = { name: '', type: '', frequency: '', amount: '', date: '', notes: '', isRecurring: false, autoDebitDay: '' }
 
 const toUi = (investment) => ({ ...investment, amount: Number(investment.amount) })
 
@@ -46,6 +47,7 @@ function SummaryCard({ label, value, sub }) {
 export default function Investments() {
   const dispatch = useDispatch()
   const { investments, loading, error } = useSelector((state) => state.investments)
+  const confirm = useConfirm()
 
   const [input, setInput] = useState(emptyInvestment)
   const [editingId, setEditingId] = useState(null)
@@ -89,6 +91,8 @@ export default function Investments() {
       amount: String(investment.amount),
       date: investment.date ? investment.date.slice(0, 10) : '',
       notes: investment.notes || '',
+      isRecurring: !!investment.isRecurring,
+      autoDebitDay: investment.autoDebitDay ? String(investment.autoDebitDay) : '',
     })
     setEditingId(investment.id)
     setError('')
@@ -117,6 +121,9 @@ export default function Investments() {
       amount: Number(input.amount),
       date: new Date(input.date).toISOString(),
       notes: input.notes.trim(),
+      isRecurring: input.isRecurring,
+      autoDebitDay: input.isRecurring && input.autoDebitDay ? Number(input.autoDebitDay) : null,
+      startDate: new Date(input.date).toISOString(),
     }
 
     dispatch(fetchInvestmentsStart())
@@ -152,7 +159,20 @@ export default function Investments() {
   }, [dispatch])
 
   
+  const handleStatus = async (investment, status) => {
+    if (status === 'stopped' && !(await confirm({ title: 'Stop recurring investment?', message: `“${investment.name}” will stop debiting. You can restart it by editing.` }))) return
+    try {
+      const response = await axios.patch(`${API_BASE}/investments/${investment.id}/status`, { status }, authConfig)
+      dispatch(updateInvestment(toUi(response.data.investment)))
+      showToast(`Investment ${status}`)
+    } catch (error) {
+      dispatch(fetchInvestmentsFailure(errMessage(error, 'Could not update this investment.')))
+    }
+  }
+
   const handleDelete = async (investment) => {
+    if (!(await confirm({ title: 'Delete investment?', message: `“${investment.name}” will be permanently removed.` }))) return
+
     dispatch(fetchInvestmentsStart())
 
     try {
@@ -229,14 +249,37 @@ export default function Investments() {
                         </td>
                         <td className="hidden whitespace-nowrap px-5 py-3 text-muted sm:table-cell">{investment.type}</td>
                         <td className="whitespace-nowrap px-5 py-3">
-                          <span className="inline-flex items-center rounded-md border border-[var(--border)] px-2 py-0.5 text-xs font-medium">
-                            {investment.frequency}
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2 py-0.5 text-xs font-medium">
+                            {investment.isRecurring && <Repeat size={11} />}{investment.frequency}
                           </span>
+                          {investment.isRecurring && investment.status !== 'active' && (
+                            <span className="ml-1.5 inline-flex items-center rounded-md bg-[var(--inset)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
+                              {investment.status}
+                            </span>
+                          )}
+                          {investment.isRecurring && investment.status === 'active' && investment.nextRunDate && (
+                            <p className="mt-1 text-[10px] text-muted">Next: {fullDate(investment.nextRunDate)}</p>
+                          )}
                         </td>
                         <td className="hidden whitespace-nowrap px-5 py-3 text-muted md:table-cell">{fullDate(investment.date)}</td>
                         <td className="font-num tnum whitespace-nowrap px-5 py-3 text-right font-semibold">{currency(investment.amount)}</td>
                         <td className="whitespace-nowrap px-5 py-3">
                           <div className="flex items-center justify-end gap-1">
+                            {investment.isRecurring && investment.status === 'active' && (
+                              <button onClick={() => handleStatus(investment, 'paused')} title="Pause" className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--card)] hover:text-[var(--text)]">
+                                <Pause size={15} />
+                              </button>
+                            )}
+                            {investment.isRecurring && investment.status === 'paused' && (
+                              <button onClick={() => handleStatus(investment, 'active')} title="Resume" className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--card)] hover:text-[var(--text)]">
+                                <Play size={15} />
+                              </button>
+                            )}
+                            {investment.isRecurring && investment.status !== 'stopped' && (
+                              <button onClick={() => handleStatus(investment, 'stopped')} title="Stop" className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--card)] hover:text-[var(--text)]">
+                                <Ban size={15} />
+                              </button>
+                            )}
                             <button onClick={() => openEdit(investment)} title="Edit" className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--card)] hover:text-[var(--text)]">
                               <Pencil size={15} />
                             </button>
@@ -318,10 +361,21 @@ export default function Investments() {
             <Field label="Amount">
               <GlassInput type="number" inputMode="decimal" name="amount" value={input.amount} onChange={handleChange} placeholder="0" />
             </Field>
-            <Field label="Date">
+            <Field label={input.isRecurring ? 'Start date' : 'Date'}>
               <GlassInput type="date" name="date" value={input.date} onChange={handleChange} />
             </Field>
           </div>
+
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3">
+            <input type="checkbox" name="isRecurring" checked={input.isRecurring} onChange={handleChange} className="h-4 w-4 accent-[var(--accent)]" />
+            <span className="text-sm font-medium">Recurring investment (e.g. SIP) — auto-debit each period</span>
+          </label>
+
+          {input.isRecurring && (
+            <Field label="Auto-debit day of month (1–31)">
+              <GlassInput type="number" inputMode="numeric" name="autoDebitDay" value={input.autoDebitDay} onChange={handleChange} placeholder="e.g. 5" min="1" max="31" />
+            </Field>
+          )}
 
           <Field label="Notes (optional)">
             <textarea

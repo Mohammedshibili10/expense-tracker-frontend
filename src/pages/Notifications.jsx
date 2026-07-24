@@ -15,6 +15,7 @@ import { API_BASE, errMessage } from '../lib/api.js'
 import axios from 'axios'
 import PageHeader from '../components/PageHeader.jsx'
 import { GlassCard, GlassButton } from '../components/ui/Glass.jsx'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const ICONS = {
   alert: { i: AlertTriangle, c: '#64748b' },
@@ -25,6 +26,7 @@ const ICONS = {
 export default function Notifications() {
   const dispatch = useDispatch()
   const { notifications, loading, error } = useSelector((s) => s.notifications)
+  const confirm = useConfirm()
   const unread = notifications.filter((n) => !n.read).length
 
   const authConfig = { withCredentials: true }
@@ -74,6 +76,8 @@ export default function Notifications() {
   }
 
   const handleDelete = async (id) => {
+    if (!(await confirm({ title: 'Delete notification?', message: 'This notification will be removed.' }))) return
+
     dispatch(fetchNotificationsStart())
 
     try {

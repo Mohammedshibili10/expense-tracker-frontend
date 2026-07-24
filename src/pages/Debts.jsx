@@ -23,6 +23,7 @@ import { Field, GlassInput, GlassSelect, GlassButton } from '../components/ui/Gl
 import Panel from '../components/ui/Panel.jsx'
 import { Reveal } from '../components/ui/interactions.jsx'
 import { fetchContactsSuccess } from '../redux/slices/contactsSlice.js'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 const PALETTE = ['#e8730c', '#0ea5a4', '#6366f1', '#e11d48', '#16a34a', '#d946ef', '#f59e0b', '#0284c7']
 const spring = { type: 'spring', stiffness: 480, damping: 40 }
@@ -43,6 +44,7 @@ export default function Debts() {
   const state = useSelector(selectAppState, shallowEqual)
   const dispatch = useDispatch()
   const { loading, error } = useSelector((s) => s.debts)
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState('debt')
   const [input, setInput] = useState(emptyInput)
@@ -133,6 +135,8 @@ export default function Debts() {
   }
 
   const handleDelete = async (id) => {
+    if (!(await confirm({ title: 'Delete entry?', message: 'This debt/credit entry will be permanently removed.' }))) return
+
     dispatch(fetchDebtsStart())
 
     try {

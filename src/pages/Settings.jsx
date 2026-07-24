@@ -3,15 +3,16 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   User, CreditCard, Landmark, LogOut, Check,
-  Trash2, Users, Bell, Pencil, AlertTriangle, X,
+  Trash2, Users, Bell, Pencil, AlertTriangle, X, UserX,
 } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import { logout, updateProfile } from '../redux/slices/authSlice.js'
-import { authApi } from '../lib/api.js'
+import { authApi, API_BASE, errMessage } from '../lib/api.js'
+import axios from 'axios'
 import { PAYMENT_METHODS } from '../lib/seed.js'
 import PageHeader from '../components/PageHeader.jsx'
 import { Field, GlassInput } from '../components/ui/Glass.jsx'
-import Panel from '../components/ui/Panel.jsx'
+import { useConfirm } from '../components/ui/confirm.jsx'
 
 function Card({ icon: I, title, subtitle, action, children, className = '' }) {
   return (
@@ -39,13 +40,12 @@ export default function Settings() {
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const user = useSelector((s) => s.auth.user)
+  const confirm = useConfirm()
 
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(user?.name || '')
   const [email, setEmail] = useState(user?.email || '')
   const [toast, setToast] = useState('')
-  const [confirmReset, setConfirmReset] = useState(false)
-  const [resetText, setResetText] = useState('')
 
   const showToast = (m) => { setToast(m); setTimeout(() => setToast(''), 2200) }
 
@@ -58,12 +58,37 @@ export default function Settings() {
     showToast('Profile updated')
   }
 
-  const closeReset = () => { setConfirmReset(false); setResetText('') }
-  const doReset = () => {
-    if (resetText !== 'RESET') return
-    dispatch({ type: 'app/resetAll' })
-    closeReset()
-    navigate('/')
+  const handleReset = async () => {
+    const ok = await confirm({
+      title: 'Reset app data?',
+      message: 'This permanently erases all your transactions, budgets, goals, investments, debts, accounts, contacts and categories. Your account is kept.',
+      confirmLabel: 'Reset everything',
+    })
+    if (!ok) return
+    try {
+      await axios.post(`${API_BASE}/auth/reset-data`, {}, { withCredentials: true })
+      dispatch({ type: 'app/resetAll' })
+      navigate('/')
+      showToast('App data reset')
+    } catch (error) {
+      showToast(errMessage(error, 'Could not reset app data.'))
+    }
+  }
+
+  const handleDeleteAccount = async () => {
+    const ok = await confirm({
+      title: 'Delete account?',
+      message: 'Your account will be deactivated and you will be signed out. Contact support to restore it.',
+      confirmLabel: 'Delete account',
+    })
+    if (!ok) return
+    try {
+      await axios.delete(`${API_BASE}/auth/account`, { withCredentials: true })
+      dispatch(logout())
+      navigate('/login')
+    } catch (error) {
+      showToast(errMessage(error, 'Could not delete your account.'))
+    }
   }
 
   const quickLinks = [
@@ -166,39 +191,19 @@ export default function Settings() {
             <LogOut size={16} /> Sign out
           </button>
           <button
-            onClick={() => setConfirmReset(true)}
+            onClick={handleReset}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-sm font-semibold transition hover:border-[var(--border-strong)]"
           >
             <Trash2 size={16} /> Reset app data
           </button>
         </div>
+        <button
+          onClick={handleDeleteAccount}
+          className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm font-semibold text-rose-400 transition hover:bg-rose-500/20"
+        >
+          <UserX size={16} /> Delete account
+        </button>
       </Card>
-
-      <Panel open={confirmReset} onClose={closeReset} title="Reset app data?" subtitle="This action cannot be undone" width="max-w-md">
-        <div className="space-y-4">
-          <div className="flex items-start gap-3 rounded-lg border border-[var(--border)] bg-[var(--inset)] p-3 text-sm">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
-            <p className="text-muted">
-              This permanently erases all transactions, budgets, goals, investments, debts, accounts, contacts and settings, restoring the demo defaults.
-            </p>
-          </div>
-          <Field label="Type RESET to confirm">
-            <GlassInput value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder="RESET" autoFocus />
-          </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={doReset}
-              disabled={resetText !== 'RESET'}
-              className="rounded-lg bg-[var(--accent)] py-3 text-sm font-bold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Reset everything
-            </button>
-            <button onClick={closeReset} className="rounded-lg border border-[var(--border)] py-3 text-sm font-semibold text-muted transition hover:text-[var(--text)]">
-              Cancel
-            </button>
-          </div>
-        </div>
-      </Panel>
 
       <AnimatePresence>
         {toast && (

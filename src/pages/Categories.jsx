@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Plus, Trash2, AlertTriangle } from 'lucide-react'
+import { Plus, Trash2, AlertTriangle, ArrowUpRight, ArrowDownLeft } from 'lucide-react'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import { selectAppState } from '../redux/selectors.js'
 import {
@@ -16,12 +16,13 @@ import PageHeader from '../components/PageHeader.jsx'
 import { GlassCard, GlassButton, Field, GlassInput, Chip } from '../components/ui/Glass.jsx'
 import Panel from '../components/ui/Panel.jsx'
 import Icon from '../components/ui/Icon.jsx'
+import { useConfirm } from '../components/ui/confirm.jsx'
 import axios from 'axios'
 import { API_BASE, errMessage } from '../lib/api.js'
 import { fetchTransactionsSuccess } from '../redux/slices/transactionsSlice.js'
 
 const ICON_CHOICES = ['UtensilsCrossed', 'Car', 'ShoppingBag', 'ReceiptText', 'Clapperboard', 'HeartPulse', 'GraduationCap', 'Gift', 'Wallet', 'TrendingUp', 'Coins', 'Plane', 'Home', 'Coffee', 'Dumbbell', 'Shapes']
-const emptyCategory = { name: '', icon: '', isEssential: false }
+const emptyCategory = { name: '', icon: '', type: '', isEssential: false }
 
 const toUi = (category) => ({
   id: category.id,
@@ -41,11 +42,14 @@ export default function Categories() {
   const state = useSelector(selectAppState, shallowEqual)
   const dispatch = useDispatch()
   const { loading, error } = useSelector((rootState) => rootState.categories)
+  const confirm = useConfirm()
   const [open, setOpen] = useState(false)
-  const [kind, setKind] = useState('expense')
+  const [filter, setFilter] = useState('all')
   const [input, setInput] = useState(emptyCategory)
 
-  const list = state.categories.filter((category) => category.kind === kind)
+  const list = filter === 'all'
+    ? state.categories
+    : state.categories.filter((category) => category.kind === filter)
 
   const authConfig = { withCredentials: true }
 
@@ -76,6 +80,10 @@ export default function Categories() {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (loading) return
+    if (!input.type) {
+      dispatch(fetchCategoriesFailure('Please pick a type.'))
+      return
+    }
     if (!input.name || !input.icon) return
 
     dispatch(fetchCategoriesStart())
@@ -86,7 +94,7 @@ export default function Categories() {
         {
           name: input.name,
           icon: input.icon,
-          kind,
+          kind: input.type,
           isEssential: input.isEssential,
         },
         authConfig,
@@ -101,6 +109,8 @@ export default function Categories() {
   }
 
   const handleDelete = async (id) => {
+    if (!(await confirm({ title: 'Delete category?', message: 'This category will be permanently removed.' }))) return
+
     dispatch(fetchCategoriesStart())
 
     try {
@@ -120,8 +130,9 @@ export default function Categories() {
       </PageHeader>
 
       <div className="flex gap-2">
-        <Chip active={kind === 'expense'} onClick={() => setKind('expense')}>Expense</Chip>
-        <Chip active={kind === 'income'} onClick={() => setKind('income')}>Income</Chip>
+        <Chip active={filter === 'all'} onClick={() => setFilter('all')}>All</Chip>
+        <Chip active={filter === 'expense'} onClick={() => setFilter('expense')}>Expense</Chip>
+        <Chip active={filter === 'income'} onClick={() => setFilter('income')}>Income</Chip>
       </div>
 
       {error && !open && (
@@ -143,8 +154,10 @@ export default function Categories() {
                   <Icon name={category.icon} size={22} />
                 </span>
                 <p className="mt-3 font-bold leading-tight">{category.name}</p>
-                <p className="text-xs text-muted">{category.essential ? 'Essential' : 'Non-essential'}</p>
-                {kind === 'expense' && <p className="mt-1 text-sm font-semibold">{currency(spent)}</p>}
+                <p className="text-xs text-muted">
+                  {category.kind === 'income' ? 'Income' : category.essential ? 'Essential' : 'Non-essential'}
+                </p>
+                {category.kind === 'expense' && <p className="mt-1 text-sm font-semibold">{currency(spent)}</p>}
               </GlassCard>
             </motion.div>
           )
@@ -153,7 +166,7 @@ export default function Categories() {
         {list.length === 0 && !loading && (
           <GlassCard hover={false} className="col-span-full flex flex-col items-center gap-2 p-10 text-center">
             <p className="text-sm text-muted">
-              No {kind === 'expense' ? 'expense' : 'income'} categories yet. Add your first one.
+              No {filter === 'all' ? '' : `${filter} `}categories yet. Add your first one.
             </p>
             <GlassButton size="sm" variant="primary" onClick={() => setOpen(true)}>
               <Plus size={15} /> Add Category
@@ -162,8 +175,34 @@ export default function Categories() {
         )}
       </div>
 
-      <Panel open={open} onClose={() => setOpen(false)} title="New Category" subtitle={`${kind === 'expense' ? 'Expense' : 'Income'} category`}>
+      <Panel open={open} onClose={() => setOpen(false)} title="New Category" subtitle="Add an income or expense category">
         <form onSubmit={handleSubmit} className="space-y-4">
+          <Field label="Type">
+            <div className="glass grid grid-cols-2 gap-1 rounded-2xl p-1">
+              {[
+                { value: 'expense', label: 'Expense', icon: ArrowUpRight },
+                { value: 'income', label: 'Income', icon: ArrowDownLeft },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setInput({ ...input, type: option.value })}
+                  className="relative rounded-xl px-3 py-2 text-sm font-semibold"
+                >
+                  {input.type === option.value && (
+                    <motion.span
+                      layoutId="cat-type"
+                      className="absolute inset-0 rounded-xl bg-[var(--accent)]"
+                      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                    />
+                  )}
+                  <span className={`relative z-10 flex items-center justify-center gap-1.5 ${input.type === option.value ? 'text-white' : 'text-muted'}`}>
+                    <option.icon size={15} /> {option.label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </Field>
           <Field label="Name">
             <GlassInput name="name" value={input.name} onChange={handleChange} placeholder="e.g. Subscriptions" autoFocus />
           </Field>

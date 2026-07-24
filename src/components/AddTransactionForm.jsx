@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, AlertTriangle, ShieldCheck } from 'lucide-
 import { selectAppState } from '../redux/selectors.js'
 import { budgetSnapshot } from '../lib/insights.js'
 import { Field, GlassInput, GlassSelect, GlassButton } from './ui/Glass.jsx'
+import { currency } from '../lib/format.js'
 import SearchableSelect from './ui/SearchableSelect.jsx'
 import { useDispatch, useSelector, shallowEqual } from 'react-redux'
 import {
@@ -27,11 +28,12 @@ export default function AddTransactionForm({ onDone, compact }) {
     description: '',
     method: '',
     contactName: '',
-    date: '',
+    date: new Date().toISOString().split("T")[0],
     notes: '',
   })
   const dispatch = useDispatch()
   const { loading, error } = useSelector((state) => state.transactions)
+  const [showAdditional, setShowAdditional] = useState(false)
 
   const budget = useMemo(() => budgetSnapshot(state), [state])
   const categories = useMemo(
@@ -169,6 +171,9 @@ export default function AddTransactionForm({ onDone, compact }) {
             autoFocus
           />
         </div>
+        {input.amount !== '' && Number(input.amount) > 0 && (
+          <p className="mt-1.5 text-sm font-semibold text-muted">{currency(input.amount)}</p>
+        )}
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
@@ -200,35 +205,50 @@ export default function AddTransactionForm({ onDone, compact }) {
         </Field>
       </div>
 
-      <Field label="Description">
-        <GlassInput
-          name="description"
-          value={input.description}
-          onChange={handleChange}
-          placeholder="e.g. Lunch with team"
-        />
-      </Field>
-
-      <Field label="Contact (optional)">
-        <GlassSelect name="contactName" value={input.contactName} onChange={handleChange}>
-          {state.contacts.length > 0 ? (
-            <>
-              <option value="">— None —</option>
-              {state.contacts.map((contact) => (
-                <option key={contact.id} value={contact.name}>{contact.name}</option>
-              ))}
-            </>
-          ) : (
-            <option value="">No contacts added yet</option>
-          )}
-        </GlassSelect>
-      </Field>
-
       {!compact && (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
-            <GlassInput type="date" name="date" value={input.date} onChange={handleChange} />
+        <Field label="Date">
+          <GlassInput type="date" name="date" value={input.date} onChange={handleChange} />
+        </Field>
+      )}
+
+      <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--border)] bg-[var(--inset)] px-3 py-2.5">
+        <input
+          type="checkbox"
+          checked={showAdditional}
+          onChange={(event) => setShowAdditional(event.target.checked)}
+          className="h-4 w-4 accent-[var(--accent)]"
+        />
+        <span className="text-sm font-medium">Additional information</span>
+      </label>
+
+      {showAdditional && (
+        <div className="space-y-4">
+          <Field label="Description">
+            <GlassInput
+              name="description"
+              value={input.description}
+              onChange={handleChange}
+              placeholder="e.g. Lunch with team"
+            />
           </Field>
+
+          <Field label="Contact (optional)">
+            <SearchableSelect
+              value={input.contactName}
+              onChange={(contactName) => setInput({ ...input, contactName })}
+              options={state.contacts.map((contact) => ({
+                value: contact.name,
+                label: contact.name,
+              }))}
+              placeholder="Search contacts..."
+              emptyMessage={
+                state.contacts.length === 0
+                  ? 'No contacts added yet'
+                  : 'No contacts match'
+              }
+            />
+          </Field>
+
           <Field label="Notes">
             <GlassInput name="notes" value={input.notes} onChange={handleChange} placeholder="Optional" />
           </Field>
@@ -241,6 +261,13 @@ export default function AddTransactionForm({ onDone, compact }) {
           <span>{error}</span>
         </div>
       )}
+
+      <div className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--inset)] px-4 py-3">
+        <span className="text-sm font-medium text-muted">Transaction amount</span>
+        <span className="text-lg font-bold text-[var(--text)]">
+          {input.amount !== '' && Number(input.amount) > 0 ? currency(input.amount) : '—'}
+        </span>
+      </div>
 
       <GlassButton type="submit" variant="primary" className="w-full disabled:opacity-60" size="lg" disabled={loading}>
         {loading ? 'Saving…' : input.type ? `Add ${input.type === 'income' ? 'Income' : 'Expense'}` : 'Add Transaction'}
